@@ -196,3 +196,18 @@ aggregateTabixBins <- function(bins, track, coord, plotBinSize, aggFn = mean,
     }
     bins
 }
+
+# get data from an indexed BAM file
+getBamRangeData <- function(bamFile, coord, col.names = NULL, colClasses = NULL, skipChromCheck = FALSE){
+    req(coord$chromosome, skipChromCheck || startsWith(toupper(coord$chromosome), "CHR"))
+    gRange <- GenomicRanges::GRanges(
+        seqnames = coord$chromosome, 
+        ranges = IRanges::IRanges(start = as.integer(coord$start), end = as.integer(coord$end))
+    )
+    param <- Rsamtools::ScanBamParam(
+        which = gRange,
+        what = c("qname", "flag", "pos", "mapq", "cigar")
+    )
+    alns <- Rsamtools::scanBam(bamFile, param = param)
+    as.data.table(alns[[1]])
+}

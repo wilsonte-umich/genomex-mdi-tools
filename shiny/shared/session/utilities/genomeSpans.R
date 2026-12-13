@@ -68,13 +68,12 @@ genomex_genomeSpansNavTable <- function(track, session, id, browser, loadFn, ...
     )  
 }
 
-# parse standardized input to create consistently formatted XY plots of various types
-getPackedSpans 
+# parse standardized input to create consistently formatted XY plots of various types 
 buildSpanTrackImage <- function(track, coord, layout,
                                itemsList, itemNames, itemData,
                                stranded = TRUE, allowNeg = FALSE, ylab = NULL, ylim = NULL, yaxt = "s",
                                dataFamily = "Data", yAxisFamily = "Y_Axis", hLines = FALSE,
-                               overplotFn = NULL, legendNames = NULL){
+                               overplotFn = NULL, legendNames = NULL, inchesPerRow = NULL){
     nItems <- length(itemNames)
 
     # set the plot frame
@@ -92,6 +91,7 @@ buildSpanTrackImage <- function(track, coord, layout,
     if(is.null(ylim)) ylim <- getDynamicYLim(track, yAxisFamily, itemsList, stranded, allowNeg)
     yPadding <- diff(ylim) * 0.05
     ylim <- c(ylim[1] - yPadding, ylim[2] + yPadding)
+    if (!is.null(inchesPerRow) ) height <- inchesPerRow * diff(ylim)
 
     # make the plot
     mai <- NULL    
@@ -116,10 +116,12 @@ buildSpanTrackImage <- function(track, coord, layout,
                 ddd <- dd[strand == strand_]
                 if(nrow(ddd) == 0) next
                 if(strand_ == "-" && ddd[1, y] > 0) ddd[, y := -y]
-                plotSpans(track, ddd, color = palette[[i]], family = dataFamily)
+                col <- if ("col" %in% names(ddd)) ddd$col else palette[[i]]
+                plotSpans(track, ddd, color = col, family = dataFamily)
                 if(!is.null(overplotFn)) overplotFn(ddd)
             } else {
-                plotSpans(track, dd, color = palette[[i]], family = dataFamily)
+                col <- if ("col" %in% names(dd)) dd$col else palette[[i]]
+                plotSpans(track, dd, color = col, family = dataFamily)
                 if(!is.null(overplotFn)) overplotFn(dd)
             }
         }

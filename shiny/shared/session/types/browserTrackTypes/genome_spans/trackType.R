@@ -12,18 +12,43 @@
 #----------------------------------------------------------------------
 
 # support for span packing
-getPackedSpans <- function(track, coord, spansFamily, itemsList, itemData){
+getPackedSpans <- function(track, coord, spansFamily, itemsList, itemData) {
     Pack_Padding_Fraction <- getTrackSetting(track, spansFamily, "Pack_Padding_Fraction", 0.025)
     padding <- coord$width * Pack_Padding_Fraction
-    ends <- 0
-    itemData[, y := NA_integer_]
-    for(i in 1:nrow(itemData)){
-        for(j in 1:length(ends)) if(itemData[i, x1] >= ends[j] + padding) itemData[i, y := j]
-        if(is.na(itemData[i, y])) itemData[i, y := length(ends) + 1]
-        ends[itemData[i, y]] <- itemData[i, x2]
+    n <- nrow(itemData)
+    if (n == 0L) {
+        itemsList$ymin <- 0.5
+        itemsList$ymax <- 0.5
+        return(list(itemsList = itemsList, itemData = itemData))
     }
+    if (is.unsorted(itemData$x1)) data.table::setorder(itemData, x1, x2)
+    x1 <- itemData$x1
+    x2 <- itemData$x2
+    y <- integer(n)
+    ends <- rep(-Inf, n)
+    n_lanes <- 0L
+    for (i in seq_len(n)) {
+        start_pos <- x1[i] - padding
+        placed <- FALSE
+        # Find the first available lane (lowest y) and stop immediately
+        for (j in seq_len(n_lanes)) {
+            if (start_pos >= ends[j]) {
+                y[i] <- j
+                ends[j] <- x2[i]
+                placed <- TRUE
+                break
+            }
+        }
+        # If no existing lane fits, open a new one
+        if (!placed) {
+            n_lanes <- n_lanes + 1L
+            y[i] <- n_lanes
+            ends[n_lanes] <- x2[i]
+        }
+    }
+    itemData[, y := ..y]
     itemsList$ymin <- 0.5
-    itemsList$ymax <- length(ends) + 0.5
+    itemsList$ymax <- n_lanes + 0.5
     list(
         itemsList = itemsList,
         itemData = itemData
@@ -43,7 +68,7 @@ getUnpackedSpans <- function(itemsList, itemData){
 build.genome_spans_track <- function(track, reference, coord, layout, dataFn, trackBuffer = NULL,
                                      spansFamily = "Spans", scoresFamily = "Scores", yAxisFamily = "Y_Axis",
                                      scoreLabel = NULL, overplotSpansFn = NULL, defaultItems = NULL,
-                                     legendNames = NULL){ # function(track)
+                                     legendNames = NULL, inchesPerRow = NULL){ # function(track)
 
     # collect all individual bed tracks
     itemsList <- getItemsData(track, reference, coord, dataFn, parseXY = FALSE, defaultItems = defaultItems)
@@ -133,6 +158,7 @@ build.genome_spans_track <- function(track, reference, coord, layout, dataFn, tr
                 x2 = dt$end,
                 y = if(!hasScore) NA else dt$score
             )
+            if ("col" %in% names(dt)) x[, col := dt$col]
             if(!is.null(overplotSpansFn)) x <- cbind(x, dt[, .SD, .SDcols = names(dt)[!(names(dt) %in% names(x))]])
             itemsList$ymin <<- min(itemsList$ymin, x$y, na.rm = TRUE)
             itemsList$ymax <<- max(itemsList$ymax, x$y, na.rm = TRUE)   
@@ -145,6 +171,7 @@ build.genome_spans_track <- function(track, reference, coord, layout, dataFn, tr
         }
         itemData <- do.call(rbind, itemsList$d)[order(x1, x2)]
         yaxt <- "s"
+
         if(Plot_Spans_As == "packed_spans"){
             x <- getPackedSpans(track, coord, spansFamily, itemsList, itemData)
             itemsList <- x$itemsList
@@ -156,6 +183,7 @@ build.genome_spans_track <- function(track, reference, coord, layout, dataFn, tr
             itemData <- x$itemData
             yaxt <- "n"
         } # default from above is scored_spans
+
         if(!is.null(trackBuffer)) trackBuffer[[track$id]] <- itemData
         buildSpanTrackImage (
             track, coord, layout,
@@ -166,7 +194,8 @@ build.genome_spans_track <- function(track, reference, coord, layout, dataFn, tr
             dataFamily = spansFamily, yAxisFamily = yAxisFamily, 
             hLines = Plot_Spans_As == "scored_spans",
             overplotFn = overplotSpansFn,
-            legendNames = legendNames
+            legendNames = legendNames,
+            inchesPerRow = inchesPerRow
         )
     }
 }

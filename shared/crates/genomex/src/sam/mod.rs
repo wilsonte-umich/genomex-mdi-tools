@@ -9,6 +9,7 @@ pub mod qual;
 pub mod tags;
 pub mod junction;
 pub mod nullable;
+pub mod splitter;
 
 // dependencies
 use std::str::FromStr;
@@ -19,6 +20,7 @@ use flag::SamFlag;
 use cigar::CigarString;
 pub use qual::SamQual;
 pub use tags::SamTags;
+pub use splitter::LargeIndelSplitter;
 
 // structures
 #[derive(Serialize, Deserialize)]
@@ -191,5 +193,60 @@ impl SamRecord {
     /// its data type, e.g., either "AS:i" or "AS:i:".
     pub fn set_tag_value(&mut self, prefix: &str, value: &dyn fmt::Display) {
         self.tags.set_tag_value(prefix, value);
+    }
+    /// Assembly the SA tag component for a single alignment. The SamRecord
+    /// must have a simple, short-from minimap2 `cs:Z:` tag with only :*+-
+    /// operations for NM to be calculated correctly, otherwise it is likely to 
+    /// be an underestimate of the true edit distance. The returned value 
+    /// includes the terminal semicolon.
+    pub fn get_aln_sa_component(&self) -> String {
+        // (rname,pos1,strand,CIGAR,mapQ,NM;)+  
+        // SA:Z:chr3,201100221,+,9653S3259M259I39S,60,935;  
+        let strand = if self.flag.check_all(flag::REVERSE) { "-" } else { "+" };
+        let nm = if let Some(cs) = self.tags.get_tag_value("cs:Z:"){
+            Self::calculate_nm_from_cs(&cs)
+        } else { 0 };
+        let mut sa_tag = vec![
+            self.rname.clone(),
+            self.pos1.to_string(),
+            strand.to_string(),
+            self.cigar.cigar.clone(),
+            self.mapq.to_string(),
+            nm.to_string(),
+        ].join(",");
+        sa_tag.push(';');
+        sa_tag
+    }
+    fn calculate_nm_from_cs(cs: &str) -> u32 {
+        let bytes = cs.as_bytes();
+        let mut i = 0;
+        let mut nm: u32 = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                // Short-form identical match block: `:[0-9]+` -> adds 0 to NM
+                b':' => {
+                    i += 1;
+                    while i < bytes.len() && bytes[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                }
+                // Substitution: `*[a-z][a-z]` (1 ref base + 1 query base) -> adds 1 to NM
+                b'*' => {
+                    i += 3;
+                    nm += 1;
+                }
+                // Insertion (`+[a-z]+`) or Deletion (`-[a-z]+`) -> adds number of bases to NM
+                b'+' | b'-' => {
+                    i += 1;
+                    let start = i;
+                    while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                        i += 1;
+                    }
+                    nm += (i - start) as u32;
+                }
+                _ => {}
+            }
+        }
+        nm
     }
 }

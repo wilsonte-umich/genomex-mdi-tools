@@ -1,6 +1,7 @@
 //! Support functions for calculating against BAM Record QUAL fields.
 
 // dependencies
+use std::str::from_utf8_unchecked;
 use rust_htslib::bam::{Record as BamRecord};
 use crate::bam::cigar::{get_clip_left, get_clip_right};
 
@@ -74,4 +75,10 @@ fn avg_qual_vec(qual: &[u8]) -> f64 {
     if qual.is_empty() { return 0.0; }
     let sum: usize = qual.iter().map(|q| *q as usize).sum();
     sum as f64 / qual.len() as f64
+}
+
+/// Convert a BAM Record's QUAL field to a String of ASCII characters.
+pub fn qual_to_string(aln: &BamRecord) -> String {
+    let ascii_bytes: Vec<u8> = aln.qual().iter().map(|&q| q + 33).collect();
+    unsafe { from_utf8_unchecked(&ascii_bytes) }.to_string()
 }

@@ -185,7 +185,6 @@ impl Junction {
         }
         self
     }
-
 }
 
 // implementation
@@ -273,9 +272,9 @@ impl SamRecord {
                 }
             } else {
                 if node_aln5_end3_abs < node_aln3_end5_abs {
-                    JunctionType::Deletion
+                    JunctionType::Deletion // thus includes a 0-bp deletion (with an insertion)
                 } else {
-                    JunctionType::Duplication
+                    JunctionType::Duplication // thus includes a 1-bp duplication
                 }
             }
         };
@@ -375,6 +374,13 @@ impl SamRecord {
         let is_reverse = node < 0;
         let chrom = chroms.rev_index.get(&chrom_index).unwrap().to_string();
         (chrom, chrom_index, pos1, is_reverse)
+    }
+    /// Extract the chromosome, chrom_index, position and strand (is_reverse) from a signed node
+    /// provided as isize.
+    pub fn unpack_signed_node_pos(node: isize) -> (u8, u32) {
+        let chrom_index = (node.abs() >> 29) as u8;
+        let pos1 = (node.abs() & 0x1FFFFFFF) as u32;
+        (chrom_index, pos1)
     }
     /// Extract one end's chrom, chrom_index, position and strand (is_reverse) 
     /// from a SamRecord alignment.
